@@ -89,6 +89,26 @@ Frida maps `libwsh.so` into the target, runs `wsh_init()` / `wsh_getopt()` /
 target's public symbols become callable wsh globals. Signal handlers are bracketed
 around every wsh call as described above.
 
+## The `ptrace` foil: `remote_memcpy.c`
+
+`remote_memcpy.c` is the *other* way to invoke a function in a running process —
+the classical `ptrace` tracer, included here as the foil that `wsh-inject.py` is
+contrasted against in the thesis. It attaches to the target, stages the argument
+with a **remote `malloc`**, hand-builds a call frame, drives `memcpy`
+register-by-register, and regains control at the return via a planted `int3`:
+~20 `ptrace`/`waitpid` syscalls and 5 process context switches across two
+processes, versus a plain in-process `CALL` for the libified path. It also inherits
+`ptrace`'s hazards — a re-entrancy deadlock if the target was stopped inside
+`malloc`, and a leaked heap buffer unless a third remote call frees it.
+
+```sh
+gcc -O0 -Wall -Wextra remote_memcpy.c -o remote_memcpy
+```
+
+x86-64 Linux; error checking and symbol resolution (resolve `memcpy`/`malloc`
+addresses and a writable `dst` from `/proc/<pid>/maps` + the dynamic symtab) are
+elided — see the file header.
+
 ## Citing
 
 If you use this in academic work, please cite the accompanying thesis and this
